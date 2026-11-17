@@ -4,10 +4,8 @@ Uma tabela de orçamento renderizada por **JavaScript, TypeScript,
 CoffeeScript, PHP e Ruby** — com o HTML comparado por `cmp` — mais a folha de
 estilo em **Sass/CSS** e o contrato de dados em **GraphQL**.
 
-> **Status:** 9 das 12 linguagens previstas, com **21 verificações**.
-> JavaScript, TypeScript, CoffeeScript, PHP, Ruby, HTML, CSS, Sass e GraphQL
-> estão completos. Faltam Elm, PureScript e Dart — as três vias de front-end
-> que a tabela comparativa do plano exige. Ver [Roadmap](#roadmap).
+> **Status: as 12 linguagens previstas, com 29 verificações.** Oito
+> implementações da mesma view produzem HTML **byte a byte idêntico**.
 
 ## A tese
 
@@ -20,7 +18,12 @@ que o contrato não fixou.
   ok    Ruby: idêntico à referência, byte a byte
   ok    TypeScript: idêntico à referência, byte a byte
   ok    CoffeeScript: idêntico à referência, byte a byte
+  ok    Elm: idêntico à referência, byte a byte
+  ok    PureScript: idêntico à referência, byte a byte
+  ok    Dart: idêntico à referência, byte a byte
 ```
+
+**Oito linguagens, quatro paradigmas de tipagem, uma saída.**
 
 O que o contrato fixa, e por quê, está em **[CONTRATO.md](CONTRATO.md)**.
 
@@ -183,6 +186,96 @@ Não é redundância, é divisão de trabalho. E `scalar Centavos` dá nome à
 unidade onde o erro aconteceria — um `Int` chamado `valor` aceita reais,
 centavos e milhares com o mesmo tipo.
 
+## As quatro vias tipadas, lado a lado
+
+O plano pede três front-ends em paradigmas diferentes. Com o TypeScript são
+quatro, e tê-las resolvendo **o mesmo problema** é mais informativo que
+qualquer tabela de comparação:
+
+| | compila para | tipos | efeitos |
+|---|---|---|---|
+| **TypeScript** | JS, **apagando os tipos** | estruturais, em compilação | livres |
+| **Elm** | JS, com runtime próprio | nominais, união fechada | **só por `Cmd`/`port`** |
+| **PureScript** | JS, com runtime próprio | nominais, **classes de tipo** | `Effect a`, em qualquer função |
+| **Dart** | **JS, Wasm, ARM ou x64 nativo** | nominais, `sound null safety` | livres |
+
+### A diferença apareceu no código, não na tabela
+
+**O Elm precisou de um `roda.js`.** Ele não tem acesso a arquivo nem a stdout
+— por construção, não por falta. Toda comunicação com o mundo passa por
+*flags* (entrada) e *ports* (saída), e o harness em JavaScript é o outro lado
+dessas duas.
+
+**O PureScript não precisou de nenhum.** Ele tem `Effect`, e lê o arquivo
+sozinho.
+
+Isso é vantagem do PureScript? Para este projeto, sim. Para a garantia do Elm,
+é exatamente **o preço dela**: o Elm não pode fazer efeito arbitrário *porque*
+o compilador quer poder afirmar que não há exceção vinda de código Elm.
+
+> As duas posições são defensáveis. Tê-las lado a lado, resolvendo o mesmo
+> problema, é o que este projeto tem a oferecer que uma tabela não tem.
+
+### E os três resolveram o mesmo problema de ordem de três formas
+
+Os subtotais saem na ordem de **primeira aparição**, não alfabética. Isso é
+grátis em JavaScript, PHP, Ruby e Dart — o `Map`/`LinkedHashMap` deles
+preserva inserção.
+
+**Elm e PureScript tiveram de manter a ordem à mão**, com uma lista de chaves
+ao lado do dicionário, porque os `Dict` deles são **ordenados por chave**.
+
+E "grátis" ali significa *"por uma decisão de implementação que o contrato não
+deveria depender"*. O trabalho extra do Elm e do PureScript é o preço de não
+depender dela.
+
+### `sound null safety` do Dart, e o que "sound" significa
+
+Em Dart, `String` **não pode** ser nulo e `String?` pode — e o adjetivo é
+técnico: o compilador pode **confiar** na ausência de nulo para otimizar,
+porque não há escapatória em execução.
+
+Compare com o `strictNullChecks` do TypeScript, que é **apagado na
+compilação**: um `as` ou um `any` fura a garantia, e o JavaScript gerado não
+sabe de nada. É a mesma diferença que o `as Orcamento` declara.
+
+## O FFI do PureScript: compilou e quebrou em execução
+
+A fronteira com JavaScript é onde a garantia termina em todas as quatro — e o
+PureScript mostrou isso da forma mais didática possível.
+
+A primeira versão do FFI fabricava o construtor do lado JavaScript:
+
+```js
+categoria = { tag: 'Fixo' };   // compila, e QUEBRA
+```
+
+```
+Error: Failed pattern match at Main (line 55...): Object
+```
+
+**O PureScript representa construtor nulário como um singleton próprio**, e o
+`case` do outro lado não reconhece um objeto anônimo. O compilador não tinha
+como saber: a assinatura do `foreign import` é uma **promessa que ele
+acredita**.
+
+A correção é passar os construtores **para dentro** do FFI, como argumentos —
+igual ao `Left` e `Right` que já estavam lá:
+
+```purescript
+foreign import decodificaOrcamento
+  :: String
+  -> (String -> Either String Orcamento)
+  -> (Orcamento -> Either String Orcamento)
+  -> Categoria
+  -> Categoria
+  -> Effect (Either String Orcamento)
+```
+
+> A lição do FFI, aqui e em qualquer linguagem: **a fronteira não é
+> verificada, então ela tem de ser estreita.** Passar os construtores em vez
+> de imitá-los é o que a mantém assim.
+
 ## Os dados forçam o escape
 
 `dados/orcamento.json` inclui, de propósito, uma linha chamada
@@ -198,9 +291,24 @@ só usasse nomes simples passaria sem testar escape nenhum.
 
 ```bash
 sudo apt-get install -y nodejs npm php-cli ruby
-sudo npm install -g typescript@5.9.2 sass@1.93.2 coffeescript@2.7.0
+sudo /usr/bin/npm install -g \
+  typescript@5.9.2 sass@1.93.2 coffeescript@2.7.0 \
+  elm@0.19.1-6 purescript@0.15.15 spago@0.21.0
+
+# Dart: livre (BSD), e não tem pacote no Ubuntu
+mkdir -p ~/dart && cd ~/dart
+B=https://storage.googleapis.com/dart-archive/channels/stable/release/3.14.0/sdk
+curl -L -o sdk.zip "$B/dartsdk-linux-x64-release.zip"
+curl -L -o sdk.sha256 "$B/dartsdk-linux-x64-release.zip.sha256sum"
+sha256sum -c sdk.sha256 && unzip -q sdk.zip
+
 ./verifica.sh
 ```
+
+O nome do arquivo do Dart é `dartsdk-linux-x64-release.zip` — com **hífen**.
+A documentação cita largamente `.release.zip`, que devolve `NoSuchKey`. O
+caminho certo saiu de listar o *bucket*, e a versão é fixa em `3.14.0` pelo
+mesmo argumento do nixpkgs travado no `p12`.
 
 A suíte **pula** o que não está instalado, e `P04_EXIGE=1` transforma todo
 "pulado" em falha — que é o que o CI liga.
@@ -251,14 +359,24 @@ aparece com a saída do comando.
 | **HTML** | o alvo que todos acertam | ✅ feito |
 | **CSS** + **Sass** | a folha, com o artefato gerado verificado | ✅ feito |
 | **GraphQL** | o contrato dos dados | ✅ feito |
-| **Elm** | arquitetura MVU, e **zero exceção em runtime** | a fazer |
-| **PureScript** | Haskell no navegador | a fazer |
-| **Dart** | a quarta via, com Flutter Web | a fazer |
+| **Elm** | MVU, *ports*, e o preço da garantia | ✅ feito |
+| **PureScript** | classes de tipo, `Effect`, e o FFI que quebrou | ✅ feito |
+| **Dart** | a quarta via, com `sound null safety` | ✅ feito |
 
-As três que faltam são as que o **entregável do plano** exige: a tabela
-comparando *bundle size*, erros em runtime e velocidade de desenvolvimento
-entre TS, Elm e PureScript. Sem elas, a tabela não existe — e prometê-la antes
-seria o oposto do que este portfólio faz.
+### O que ainda não existe, e por quê
+
+O plano promete uma tabela comparando **bundle size**, erros em runtime e
+velocidade de desenvolvimento entre TS, Elm e PureScript.
+
+As três implementações estão prontas, mas a tabela **não está** — e medir
+*bundle size* exige empacotar para o navegador, com minificação e
+*tree-shaking* configurados igual nos três. Feito errado, o número compara
+configuração de bundler em vez de linguagem.
+
+É exatamente o tipo de medição que o `p03-otp-mesh` deste portfólio aprendeu a
+não publicar sem método: **um número sem dispersão ao lado, ou sem o
+procedimento descrito, não é medição.** A tabela entra quando o procedimento
+estiver escrito.
 
 ## Licença
 

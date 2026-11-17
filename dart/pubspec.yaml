@@ -1,0 +1,13 @@
+name: p04_webstack
+description: A mesma view de orcamento, em Dart. A quarta via de front-end.
+publish_to: none
+
+# A versao e FIXA no limite inferior, e o `^` deixa subir dentro da major.
+#
+# `sdk: ^3.14.0` em vez de `>=3.0.0 <4.0.0`: os `records` usados em
+# `decodifica()` -- a sintaxe `({Orcamento? dados, String? erro})` -- chegaram
+# no Dart 3.0, e o `switch` como expressao no 3.0 tambem. Declarar o limite
+# real e o que faz o erro aparecer como "SDK antigo" em vez de "sintaxe
+# invalida".
+environment:
+  sdk: ^3.14.0

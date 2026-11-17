@@ -8,7 +8,7 @@ on:
 
 jobs:
   view:
-    name: view (JS, TS, CoffeeScript, PHP, Ruby, Sass, GraphQL)
+    name: view (8 implementacoes, 12 linguagens)
     runs-on: ubuntu-latest
 
     steps:
@@ -34,16 +34,26 @@ jobs:
           # "latest" nao responde "com o que isso foi verificado". E aqui o
           # risco e concreto -- a suite afirma os CODIGOS DE ERRO que o tsc
           # produz, e eles podem mudar entre versoes.
-          npm install -g typescript@5.9.2 sass@1.93.2 coffeescript@2.7.0
+          npm install -g typescript@5.9.2 sass@1.93.2 coffeescript@2.7.0                          elm@0.19.1-6 purescript@0.15.15 spago@0.21.0
           tsc --version
           sass --version
           coffee --version
+          elm --version
+          purs --version
+          spago version
 
       - name: graphql-core, para validar o esquema
         run: |
           python3 -m venv .venv
           ./.venv/bin/pip install -q graphql-core==3.3.2
           ./.venv/bin/python -c 'import graphql; print("graphql-core", graphql.version)'
+
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: '3.14.0'
+
+      - name: dart pronto
+        run: dart --version
 
       - name: a suite, em modo exigente
         # P04_EXIGE=1 transforma "pulado" em FALHA: no CI, uma implementacao

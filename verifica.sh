@@ -254,6 +254,123 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+secao 'as três vias tipadas: Elm, PureScript e Dart'
+
+if ! tem elm; then
+    pula 'elm ausente: npm install -g elm@0.19.1-6'
+else
+    if (cd elm && elm make src/View.elm --optimize --output=build/elm.js) \
+            >/dev/null 2>&1 && [ -f elm/build/elm.js ]; then
+        passa 'o Elm compila com --optimize'
+    else
+        falha 'o Elm não compila'
+        (cd elm && elm make src/View.elm --output=build/elm.js 2>&1) \
+            | head -6 | sed 's/^/        /'
+    fi
+
+    if [ -f elm/build/elm.js ]; then
+        compara 'Elm' saida/elm.html node elm/roda.js
+    fi
+
+    # O Elm fala com o mundo SO por port, e o programa declara duas. Se uma
+    # sumir, o `roda.js` perde a mensagem e a saida fica vazia -- o modo de
+    # falha que este portfolio persegue. O teste trava as duas.
+    if grep -q '^port emite' elm/src/View.elm \
+       && grep -q '^port falha' elm/src/View.elm; then
+        passa 'o Elm declara as duas ports: saída e erro, separadas'
+    else
+        falha 'alguma port do Elm sumiu'
+    fi
+fi
+
+if ! tem spago; then
+    pula 'spago ausente: npm install -g purescript@0.15.15 spago@0.21.0'
+else
+    if (cd purescript && spago build) >/dev/null 2>&1; then
+        passa 'o PureScript compila'
+        # `spago run` roda a partir de purescript/, e o caminho dos dados e
+        # relativo a ele -- resolvido pelo caminhoPadrao do FFI.
+        saida_ps=saida/purs.html
+        if (cd purescript && spago run) > "$saida_ps" 2>"${saida_ps%.html}.err"; then
+            if cmp -s "$ESPERADO" "$saida_ps"; then
+                passa 'PureScript: idêntico à referência, byte a byte'
+            else
+                falha 'PureScript divergiu'
+                diff "$ESPERADO" "$saida_ps" | head -4 | sed 's/^/        /'
+            fi
+        else
+            falha 'o PureScript falhou ao rodar'
+            tail -4 "${saida_ps%.html}.err" | sed 's/^/        /'
+        fi
+    else
+        falha 'o PureScript não compila'
+    fi
+
+    # Os construtores TEM de ser passados para o FFI, e nao fabricados em JS.
+    #
+    # A primeira versao criava `{ tag: 'Fixo' }` no JavaScript. Compilou, e
+    # quebrou em EXECUCAO com `Failed pattern match` -- porque o PureScript
+    # representa construtor nulario como singleton proprio. O compilador nao
+    # tinha como saber: a assinatura do `foreign import` e uma promessa.
+    # A verificacao distingue CODIGO de COMENTARIO, e a primeira versao nao
+    # distinguia: ela usava `grep -q "tag: 'Fixo'"` e FALHOU, porque o proprio
+    # comentario do Main.js cita essa construcao para explicar por que ela
+    # quebra.
+    #
+    # Foi a QUINTA vez que esse padrao apareceu nesta sessao: `Option
+    # VBASupport` (p12), `methodsFor:` e o separador de chunk (p14),
+    # `Taxa / 10000.0` (p13), e agora este. A correcao e sempre a mesma -- uma
+    # passagem que rastreia o estado de comentario da linguagem -- e vale
+    # repetir o porque: GREP NAO SABE ONDE O CODIGO TERMINA.
+    if python3 - <<'PY'
+import io
+import re
+import sys
+
+texto = io.open('purescript/src/Main.js', encoding='utf-8').read()
+
+# Remove comentarios de bloco e de linha. O regex e suficiente aqui porque o
+# arquivo nao tem `//` dentro de string nem de regex -- e se tivesse, o teste
+# acusaria e a correcao seria um analisador de verdade.
+codigo = re.sub(r'/\*.*?\*/', '', texto, flags=re.S)
+codigo = re.sub(r'//[^\n]*', '', codigo)
+
+problemas = []
+if re.search(r"tag:\s*'Fixo'", codigo):
+    problemas.append('o FFI voltou a fabricar construtor em JS')
+if 'Fixo) => (Variavel)' not in codigo:
+    problemas.append('o FFI nao recebe mais os construtores')
+
+for p in problemas:
+    print('        ' + p, file=sys.stderr)
+sys.exit(1 if problemas else 0)
+PY
+    then
+        passa 'o FFI recebe os construtores, em vez de imitá-los em JS'
+    else
+        falha 'o FFI voltou a fabricar construtor: quebra em execução'
+    fi
+fi
+
+DART="${DART_BIN:-$HOME/dart/dart-sdk/bin/dart}"
+if [ ! -x "$DART" ]; then
+    DART="$(command -v dart || true)"
+fi
+
+if [ -z "$DART" ] || [ ! -x "$DART" ]; then
+    pula 'dart ausente: ver o README para instalar o SDK (livre, BSD)'
+else
+    if "$DART" analyze dart 2>&1 | grep -q 'No issues found'; then
+        passa 'o Dart passa na análise estática sem um único aviso'
+    else
+        falha 'o Dart tem avisos de análise'
+        "$DART" analyze dart 2>&1 | head -5 | sed 's/^/        /'
+    fi
+
+    compara 'Dart' saida/dart.html "$DART" run dart/bin/view.dart
+fi
+
+# ---------------------------------------------------------------------------
 secao 'a divergência das bibliotecas de escape, medida'
 
 # Estas duas verificacoes executam a comparacao em vez de confiar no
