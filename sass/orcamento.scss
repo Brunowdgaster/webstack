@@ -1,0 +1,99 @@
+// orcamento.scss — a folha de estilo da view, em SCSS.
+//
+//     sass --style=expanded --no-source-map sass/orcamento.scss css/orcamento.css
+//
+// ## O que o Sass acrescenta, e o que ele custa
+//
+// O `css/orcamento.css` ao lado é GERADO deste arquivo, e commitado. A suíte
+// recompila e exige que o resultado seja byte a byte igual — o mesmo arranjo
+// dos `.sb3` do p14-first-code: o artefato gerado está no repositório porque
+// é o que o navegador carrega, e um teste garante que ele não ficou velho.
+//
+// O que o Sass dá, e que o CSS de 2026 **já tem**:
+//
+//     $variavel          -> `var(--x)` com `:root`, desde 2017
+//     cálculo            -> `calc()`, desde 2012
+//
+// O que ele dá e o CSS **ainda não tem**:
+//
+//     aninhamento        -> está em CSS Nesting, mas o suporte é recente
+//     @mixin / @include  -> não há equivalente
+//     @each / @for       -> não há equivalente
+//     funções de cor     -> `color-mix()` chegou, e cobre parte
+//
+// E o que ele custa: um passo de compilação, e um arquivo gerado que pode
+// divergir do fonte. Este projeto paga esse custo com um teste.
+//
+// A decisão honesta: para esta folha, de 40 linhas, o Sass **não se paga**.
+// Ele está aqui porque o plano pede a linguagem, e porque o `@each` do rodapé
+// mostra concretamente o que não tem equivalente em CSS puro.
+
+// As cores como variáveis do Sass, e não como `var(--x)`, de propósito:
+// variável de Sass é resolvida em COMPILAÇÃO e desaparece do CSS. Variável de
+// CSS fica no arquivo e pode ser trocada em tempo de execução. São
+// ferramentas diferentes, e usar uma onde a outra serve é o erro comum.
+$cor-borda: #d4d4d8;
+$cor-fundo-cabecalho: #f4f4f5;
+$cor-texto: #18181b;
+$cor-valor: #0f766e;
+$espaco: 0.5rem;
+
+// As categorias, para o @each abaixo. É a construção sem equivalente em CSS.
+$categorias: (
+  "fixo": #1e40af,
+  "variavel": #92400e,
+);
+
+.orcamento {
+  border-collapse: collapse;
+  color: $cor-texto;
+  font-family: system-ui, sans-serif;
+  width: 100%;
+
+  caption {
+    caption-side: top;
+    font-weight: 600;
+    padding-bottom: $espaco;
+    text-align: left;
+  }
+
+  th,
+  td {
+    border: 1px solid $cor-borda;
+    padding: $espaco;
+    text-align: left;
+  }
+
+  thead th {
+    background: $cor-fundo-cabecalho;
+    font-weight: 600;
+  }
+
+  .valor {
+    font-variant-numeric: tabular-nums;
+    color: $cor-valor;
+    text-align: right;
+  }
+
+  // O @each: uma regra por categoria, geradas do mapa.
+  //
+  // Em CSS puro isto são duas regras escritas à mão, e acrescentar uma
+  // terceira categoria exige editar a folha. Aqui exige editar o mapa.
+  @each $nome, $cor in $categorias {
+    tbody tr.#{$nome} td:nth-child(2) {
+      color: $cor;
+      font-weight: 500;
+    }
+  }
+
+  tfoot {
+    .subtotal td {
+      font-style: italic;
+    }
+
+    .total td {
+      border-top: 2px solid $cor-texto;
+      font-weight: 700;
+    }
+  }
+}

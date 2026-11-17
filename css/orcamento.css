@@ -1,0 +1,42 @@
+.orcamento {
+  border-collapse: collapse;
+  color: #18181b;
+  font-family: system-ui, sans-serif;
+  width: 100%;
+}
+.orcamento caption {
+  caption-side: top;
+  font-weight: 600;
+  padding-bottom: 0.5rem;
+  text-align: left;
+}
+.orcamento th,
+.orcamento td {
+  border: 1px solid #d4d4d8;
+  padding: 0.5rem;
+  text-align: left;
+}
+.orcamento thead th {
+  background: #f4f4f5;
+  font-weight: 600;
+}
+.orcamento .valor {
+  font-variant-numeric: tabular-nums;
+  color: #0f766e;
+  text-align: right;
+}
+.orcamento tbody tr.fixo td:nth-child(2) {
+  color: #1e40af;
+  font-weight: 500;
+}
+.orcamento tbody tr.variavel td:nth-child(2) {
+  color: #92400e;
+  font-weight: 500;
+}
+.orcamento tfoot .subtotal td {
+  font-style: italic;
+}
+.orcamento tfoot .total td {
+  border-top: 2px solid #18181b;
+  font-weight: 700;
+}

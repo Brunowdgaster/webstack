@@ -1,0 +1,332 @@
+#!/usr/bin/env bash
+# verifica.sh — a suíte do p04-webstack.
+#
+# A tese é que **o navegador não liga para a linguagem**, e por isso a
+# comparação só é honesta se as saídas forem idênticas. O instrumento é `cmp`
+# sobre o HTML gerado, e qualquer diferença é ou defeito, ou uma decisão que
+# o `CONTRATO.md` não fixou.
+#
+# Nunca `set -e`: ele aborta no primeiro `[ ]` falso e a suíte vira "para no
+# primeiro erro" em vez de "relata todos".
+set -uo pipefail
+
+cd "$(dirname "$0")"
+
+OK=0
+FALHOU=0
+PULADO=0
+
+EXIGE="${P04_EXIGE:-0}"
+
+verde()    { printf '\033[32m%s\033[0m' "$1"; }
+vermelho() { printf '\033[31m%s\033[0m' "$1"; }
+cinza()    { printf '\033[90m%s\033[0m' "$1"; }
+
+passa() { printf '  %s    %s\n' "$(verde ok)" "$1"; OK=$((OK+1)); }
+falha() { printf '  %s %s\n' "$(vermelho FALHA)" "$1"; FALHOU=$((FALHOU+1)); }
+pula()  {
+    if [ "$EXIGE" = "1" ]; then
+        printf '  %s %s\n' "$(vermelho FALHA)" "$1 (P04_EXIGE=1)"
+        FALHOU=$((FALHOU+1))
+    else
+        printf '  %s  %s\n' "$(cinza pulado)" "$1"
+        PULADO=$((PULADO+1))
+    fi
+}
+secao() { printf '\n%s\n' "$(cinza "$1")"; }
+tem()   { command -v "$1" >/dev/null 2>&1; }
+
+# O cache de node_modules fica FORA de /mnt/c.
+#
+# Medido no p14-first-code: com os arquivos do node_modules no sistema de
+# arquivos do Windows visto pelo WSL2, uma execucao custou 1m38s contra 1,7s
+# no ext4 -- 60x, e noventa segundos de espera de I/O para tres de CPU.
+CACHE="${P04_CACHE:-$HOME/.cache/p04-webstack}"
+
+mkdir -p saida
+
+ESPERADO=dados/esperado/view.html
+
+printf '\n%s\n' '=============================================================='
+printf '%s\n' 'webstack — a mesma view, byte a byte, em N linguagens'
+printf '%s\n' '=============================================================='
+
+# Compara a saída de um renderizador com o HTML de referência.
+#
+# O comando roda SEM cano: capturar em arquivo e só então comparar. Um `| head`
+# fecha o cano antes do fim, o produtor recebe EPIPE, e o sintoma é
+# indistinguível de travamento -- aconteceu quatro vezes neste portfólio.
+compara() {  # $1 = rótulo, $2 = arquivo de saída, $3.. = comando
+    local rotulo="$1" arq="$2"; shift 2
+    if ! "$@" > "$arq" 2>"${arq%.html}.err"; then
+        falha "$rotulo: o comando saiu com erro"
+        head -3 "${arq%.html}.err" | sed 's/^/        /'
+        return
+    fi
+    if cmp -s "$ESPERADO" "$arq"; then
+        passa "$rotulo: idêntico à referência, byte a byte"
+    else
+        falha "$rotulo divergiu"
+        diff "$ESPERADO" "$arq" | head -4 | sed 's/^/        /'
+    fi
+}
+
+# ---------------------------------------------------------------------------
+secao 'js/ — a referência, sem camada intermediária'
+
+if ! tem node; then
+    falha 'node ausente: sem a referência não há o que comparar'
+    printf '\n  %s passaram, %s falharam\n\n' "$(verde "$OK")" "$FALHOU"
+    exit 1
+fi
+
+if node js/view.js --gravar >/dev/null 2>&1 && [ -s "$ESPERADO" ]; then
+    passa 'a referência em JavaScript é regerada'
+else
+    falha 'a referência não foi gerada'
+fi
+
+# Todo registro do contrato, conferido no HTML de referência.
+#
+# Cada um destes e um item do CONTRATO.md, e nao a media: sao os lugares onde
+# implementacoes divergem, e onde um teste de "renderizou algo" nao olha.
+if [ -s "$ESPERADO" ]; then
+    # Os CINCO caracteres de escape, todos presentes.
+    faltando=''
+    for e in '&amp;' '&lt;' '&gt;' '&quot;' '&#39;'; do
+        grep -q -- "$e" "$ESPERADO" || faltando="$faltando $e"
+    done
+    if [ -z "$faltando" ]; then
+        passa 'os cinco escapes aparecem na saída (os dados forçam todos)'
+    else
+        falha "escapes ausentes:$faltando"
+    fi
+
+    # `&#039;` com zero a esquerda e a forma do PHP, e o contrato escolheu a
+    # outra. Se ela aparecer, alguma implementacao trocou a funcao a mao pela
+    # da biblioteca.
+    if ! grep -q '&#039;' "$ESPERADO"; then
+        passa 'nenhum &#039; (a forma do PHP) na saída'
+    else
+        falha 'apareceu &#039;: alguma implementação usou htmlspecialchars'
+    fi
+
+    # Separador de milhar, e virgula decimal.
+    if grep -q '7\.072,30' "$ESPERADO"; then
+        passa 'o total sai como 7.072,30 (milhar com ponto, decimal com vírgula)'
+    else
+        falha 'a formatação de dinheiro mudou'
+        grep -o 'class="valor">[^<]*' "$ESPERADO" | tail -1 | sed 's/^/        /'
+    fi
+
+    # Nenhum espaco no fim de linha, e quebra final.
+    if ! grep -qE ' $' "$ESPERADO"; then
+        passa 'nenhum espaço em branco no fim de linha'
+    else
+        falha 'há espaço no fim de alguma linha'
+    fi
+
+    if [ -n "$(tail -c 1 "$ESPERADO")" ]; then
+        falha 'o arquivo não termina com quebra de linha'
+    else
+        passa 'o arquivo termina com quebra de linha'
+    fi
+
+    # Nenhum CRLF. O contrato fixa `\n`, e o padrao em Windows e o outro.
+    if ! grep -qU $'\r' "$ESPERADO" 2>/dev/null; then
+        passa 'terminador é LF, nunca CRLF'
+    else
+        falha 'há CRLF no arquivo de referência'
+    fi
+fi
+
+# Orcamento vazio tem de FALHAR, e nao renderizar tabela vazia.
+echo '{"titulo":"vazio","linhas":[]}' > saida/vazio.json
+if node js/view.js saida/vazio.json >/dev/null 2>&1; then
+    falha 'orçamento vazio foi aceito: a view renderizou tabela sem linhas'
+else
+    passa 'orçamento vazio faz a view falhar, em vez de renderizar nada'
+fi
+rm -f saida/vazio.json
+
+# ---------------------------------------------------------------------------
+secao 'os outros renderizadores, contra a referência'
+
+if tem php; then
+    compara 'PHP' saida/php.html php php/view.php
+else
+    pula 'php ausente: sudo apt-get install php-cli'
+fi
+
+if tem ruby; then
+    compara 'Ruby' saida/ruby.html ruby ruby/view.rb
+else
+    pula 'ruby ausente: sudo apt-get install ruby'
+fi
+
+if ! tem tsc; then
+    pula 'tsc ausente: npm install -g typescript'
+else
+    # Os tipos do node vêm do cache, fora de /mnt/c. Instalado sob demanda.
+    if [ ! -d "$CACHE/node_modules/@types/node" ]; then
+        mkdir -p "$CACHE"
+        cp ts/package.json "$CACHE/" 2>/dev/null
+        (cd "$CACHE" && /usr/bin/npm install --silent --no-audit --no-fund \
+            >/dev/null 2>&1)
+    fi
+
+    if tsc -p ts --typeRoots "$CACHE/node_modules/@types" >/dev/null 2>&1 \
+       && [ -f ts/build/view.js ]; then
+        passa 'o TypeScript compila com strict e sete checagens extras'
+        compara 'TypeScript' saida/ts.html node ts/build/view.js
+    else
+        falha 'o TypeScript não compila'
+        tsc -p ts --typeRoots "$CACHE/node_modules/@types" 2>&1 | head -3 \
+            | sed 's/^/        /'
+    fi
+
+    # O TESTE NEGATIVO: o tsc TEM de recusar `tipos_pegam.ts.erro`.
+    #
+    # E a suite confere os CODIGOS, e nao apenas "falhou": um arquivo de teste
+    # negativo que falhasse pelo motivo errado -- um `import` quebrado, por
+    # exemplo -- passaria despercebido e nao provaria nada sobre tipos.
+    cp ts/tipos_pegam.ts.erro ts/.negativo.ts
+    codigos=$(tsc --noEmit --strict --target ES2022 --moduleResolution node \
+                  --module commonjs \
+                  --typeRoots "$CACHE/node_modules/@types" ts/.negativo.ts 2>&1 \
+              | grep -oE 'error TS[0-9]+' | sort -u | tr '\n' ' ')
+    rm -f ts/.negativo.ts
+
+    faltam=''
+    for c in TS2322 TS2561 TS2345 TS18048; do
+        printf '%s' "$codigos" | grep -q "$c" || faltam="$faltam $c"
+    done
+
+    if [ -z "$faltam" ]; then
+        passa "o tsc recusa os quatro bugs, com os códigos esperados"
+        printf '        %s\n' "$codigos"
+    else
+        falha "o tsc não pegou:$faltam"
+        printf '        achou: %s\n' "$codigos"
+    fi
+fi
+
+if tem coffee; then
+    if coffee -c -o coffee/build coffee/view.coffee >/dev/null 2>&1 \
+       && [ -f coffee/build/view.js ]; then
+        passa 'o CoffeeScript compila (uma linguagem de 2010, em 2026)'
+        compara 'CoffeeScript' saida/coffee.html node coffee/build/view.js
+    else
+        falha 'o CoffeeScript não compila'
+    fi
+else
+    pula 'coffee ausente: npm install -g coffeescript'
+fi
+
+# ---------------------------------------------------------------------------
+secao 'a divergência das bibliotecas de escape, medida'
+
+# Estas duas verificacoes executam a comparacao em vez de confiar no
+# CONTRATO.md. Uma afirmacao sobre comportamento de biblioteca que nao executa
+# envelhece em silencio -- e as duas bibliotecas podem mudar.
+if tem php; then
+    if php php/view.php --mostra-divergencia 2>&1 | grep -q '&#039;'; then
+        passa 'htmlspecialchars do PHP ainda escreve &#039; (daí o escape à mão)'
+    else
+        falha 'o PHP mudou o htmlspecialchars: revise o CONTRATO.md'
+    fi
+fi
+
+if tem ruby; then
+    if ruby ruby/view.rb --mostra-divergencia 2>&1 | grep -q 'CONCORDAM'; then
+        passa 'CGI.escapeHTML do Ruby concorda com o contrato — por acidente'
+    else
+        falha 'o Ruby mudou o CGI.escapeHTML: revise o CONTRATO.md'
+    fi
+fi
+
+# ---------------------------------------------------------------------------
+secao 'sass/ e css/ — o artefato gerado está em dia?'
+
+if ! tem sass; then
+    pula 'sass ausente: npm install -g sass'
+else
+    antes=$(md5sum css/orcamento.css 2>/dev/null | cut -d' ' -f1)
+    if sass --style=expanded --no-source-map sass/orcamento.scss \
+            css/orcamento.css >/dev/null 2>&1; then
+        passa 'o SCSS compila'
+    else
+        falha 'o SCSS não compila'
+    fi
+    depois=$(md5sum css/orcamento.css 2>/dev/null | cut -d' ' -f1)
+
+    # O CSS e COMMITADO, porque e o que o navegador carrega. Se o SCSS mudar e
+    # o CSS nao for regerado, o repositorio mostra uma coisa e serve outra.
+    if [ -n "$antes" ] && [ "$antes" = "$depois" ]; then
+        passa 'css/orcamento.css confere com o SCSS (recompilar não muda nada)'
+    elif [ -z "$antes" ]; then
+        falha 'css/orcamento.css não existia: ele é artefato commitado'
+    else
+        falha 'css/orcamento.css estava velho: o SCSS mudou e ele não'
+    fi
+
+    # O `@each` e a construcao sem equivalente em CSS puro, e e o unico motivo
+    # de o Sass se pagar nesta folha de 40 linhas. Se ele sumir, o Sass perde
+    # a justificativa -- e o CONTRATO.md afirma isso.
+    if grep -q 'tr.fixo' css/orcamento.css \
+       && grep -q 'tr.variavel' css/orcamento.css \
+       && grep -q '@each' sass/orcamento.scss; then
+        passa 'o @each gera as duas regras de categoria'
+    else
+        falha 'o @each do SCSS não está gerando as regras de categoria'
+    fi
+fi
+
+# ---------------------------------------------------------------------------
+secao 'graphql/ — o contrato dos dados'
+
+GQL_PY=''
+for cand in .venv/bin/python ../p10-query-lab/.venv/bin/python; do
+    [ -x "$cand" ] && GQL_PY="$cand" && break
+done
+
+if [ -z "$GQL_PY" ]; then
+    pula 'graphql-core ausente: python3 -m venv .venv && .venv/bin/pip install graphql-core'
+else
+    if "$GQL_PY" - <<'PY' 2>/dev/null
+import io
+import sys
+from graphql import build_schema
+
+s = build_schema(io.open('graphql/esquema.graphql', encoding='utf-8').read())
+
+problemas = []
+if 'Centavos' not in s.type_map:
+    problemas.append('falta o escalar Centavos')
+cat = s.type_map.get('Categoria')
+if cat is None or sorted(cat.values) != ['fixo', 'variavel']:
+    problemas.append('o enum Categoria mudou')
+if 'orcamento' not in s.query_type.fields:
+    problemas.append('Query.orcamento desapareceu')
+
+for p in problemas:
+    print('        ' + p, file=sys.stderr)
+sys.exit(1 if problemas else 0)
+PY
+    then
+        passa 'o esquema GraphQL é válido, com o escalar Centavos e o enum'
+    else
+        falha 'o esquema GraphQL mudou de forma incompatível'
+    fi
+fi
+
+printf '\n%s\n' '=============================================================='
+if [ "$PULADO" -gt 0 ]; then
+    printf '  %s passaram, %s falharam, %s pulado(s)\n' \
+        "$(verde "$OK")" "$FALHOU" "$(cinza "$PULADO")"
+else
+    printf '  %s passaram, %s falharam\n' "$(verde "$OK")" "$FALHOU"
+fi
+printf '%s\n\n' '=============================================================='
+
+[ "$FALHOU" -eq 0 ]

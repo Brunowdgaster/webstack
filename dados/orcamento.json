@@ -1,0 +1,13 @@
+{
+  "titulo": "Orçamento colaborativo",
+  "linhas": [
+    { "item": "Aluguel da sala",                     "categoria": "fixo",     "centavos": 250000 },
+    { "item": "Café <orgânico> & \"especial\" 'barato'", "categoria": "variavel", "centavos": 8790 },
+    { "item": "Internet 500 Mbps",                   "categoria": "fixo",     "centavos": 12990 },
+    { "item": "Licenças de software",                "categoria": "fixo",     "centavos": 189900 },
+    { "item": "Papelaria",                           "categoria": "variavel", "centavos": 4350 },
+    { "item": "Energia",                             "categoria": "fixo",     "centavos": 67800 },
+    { "item": "Transporte",                          "categoria": "variavel", "centavos": 23400 },
+    { "item": "Manutenção",                          "categoria": "variavel", "centavos": 150000 }
+  ]
+}

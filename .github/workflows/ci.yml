@@ -1,0 +1,63 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  view:
+    name: view (JS, TS, CoffeeScript, PHP, Ruby, Sass, GraphQL)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: interpretadores
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq php-cli ruby python3-venv
+          # Falha ALTO se algum nao instalou: a suite em modo exigente trata
+          # ausencia como defeito do ambiente, e e melhor falhar aqui com o
+          # nome do pacote.
+          php --version | head -1
+          ruby --version
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: ferramentas npm, com versao FIXA
+        run: |
+          # Versao fixa pelo mesmo argumento do nixpkgs travado no p12:
+          # "latest" nao responde "com o que isso foi verificado". E aqui o
+          # risco e concreto -- a suite afirma os CODIGOS DE ERRO que o tsc
+          # produz, e eles podem mudar entre versoes.
+          npm install -g typescript@5.9.2 sass@1.93.2 coffeescript@2.7.0
+          tsc --version
+          sass --version
+          coffee --version
+
+      - name: graphql-core, para validar o esquema
+        run: |
+          python3 -m venv .venv
+          ./.venv/bin/pip install -q graphql-core==3.3.2
+          ./.venv/bin/python -c 'import graphql; print("graphql-core", graphql.version)'
+
+      - name: a suite, em modo exigente
+        # P04_EXIGE=1 transforma "pulado" em FALHA: no CI, uma implementacao
+        # ausente significa que a equivalencia nao foi provada.
+        env:
+          P04_EXIGE: '1'
+        run: ./verifica.sh
+
+      - name: os artefatos gerados estao em dia
+        # A referencia em HTML e o CSS compilado sao COMMITADOS, porque sao o
+        # que o navegador carrega. Se um renderizador ou o SCSS mudar e eles
+        # nao forem regerados, o repositorio mostra uma coisa e serve outra.
+        run: |
+          node js/view.js --gravar
+          sass --style=expanded --no-source-map sass/orcamento.scss css/orcamento.css
+          git diff --exit-code -- dados/esperado/ css/ \
+            || { echo 'artefatos desatualizados: rode js/view.js --gravar e o sass'; exit 1; }

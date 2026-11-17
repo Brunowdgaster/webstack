@@ -1,0 +1,76 @@
+# esquema.graphql — o contrato dos dados que a view consome.
+#
+# ## O papel do GraphQL neste projeto
+#
+# Ele é a única peça que **não renderiza nada**. É o contrato: a descrição do
+# que as cinco implementações da view podem esperar receber.
+#
+# E isso resolve um limite declarado em `ts/view.ts`: o `as Orcamento` ali é
+# uma AFIRMAÇÃO, não uma verificação. O `JSON.parse` devolve `any`, e o
+# TypeScript acredita. O tipo protege o código e não protege a fronteira de
+# entrada.
+#
+# Um esquema GraphQL protege a fronteira, porque é o SERVIDOR que valida antes
+# de responder. É divisão de trabalho, e não redundância:
+#
+#     GraphQL      valida o que entra, em tempo de execução
+#     TypeScript   valida o que o código faz com isso, em compilação
+#
+# ## Por que `Centavos` é um escalar próprio
+#
+# O contrato deste projeto exige dinheiro como inteiro de centavos, e `Int`
+# não diz isso. Um `Int` chamado `valor` aceita reais, centavos e milhares
+# com o mesmo tipo.
+#
+# `scalar Centavos` dá nome à unidade no lugar onde o erro aconteceria. O
+# GraphQL não valida escalar customizado sozinho -- a validação é do resolver
+# -- mas o nome no esquema é documentação que a ferramenta de cliente lê.
+scalar Centavos
+
+"""
+As duas categorias possíveis.
+
+`enum` em vez de `String`: o servidor recusa `"fixos"` antes de o resolver
+rodar, e o cliente gerado ganha um tipo-união. É o equivalente exato do
+`type Categoria = 'fixo' | 'variavel'` do TypeScript -- e o GraphQL o aplica
+na fronteira, onde o TS não chega.
+"""
+enum Categoria {
+  fixo
+  variavel
+}
+
+"Uma linha do orçamento."
+type Linha {
+  item: String!
+  categoria: Categoria!
+  centavos: Centavos!
+}
+
+"Um subtotal, calculado pelo servidor."
+type Subtotal {
+  categoria: Categoria!
+  centavos: Centavos!
+}
+
+type Orcamento {
+  titulo: String!
+
+  "As linhas, na ordem do arquivo. O contrato NÃO ordena -- ver CONTRATO.md."
+  linhas: [Linha!]!
+
+  """
+  Os subtotais por categoria, na ordem de PRIMEIRA APARIÇÃO.
+
+  Eles são calculados pelo servidor e não pelo cliente, de propósito: cinco
+  implementações da view calculando a mesma soma são cinco lugares para
+  errar. No arranjo real deste produto, o servidor soma e a view exibe.
+  """
+  subtotais: [Subtotal!]!
+
+  total: Centavos!
+}
+
+type Query {
+  orcamento: Orcamento!
+}

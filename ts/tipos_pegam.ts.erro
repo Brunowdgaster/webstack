@@ -1,0 +1,59 @@
+// tipos_pegam.ts.erro — quatro bugs que o `tsc` TEM de recusar.
+//
+// A extensao e `.ts.erro` de proposito: ela mantem o arquivo FORA da
+// compilacao normal, e a suite o compila explicitamente esperando FALHA.
+//
+// Um arquivo de teste negativo que por acaso compilasse passaria
+// despercebido, e e por isso que a suite confere os CODIGOS DE ERRO
+// esperados, e nao apenas "falhou".
+//
+// Cada um destes e aceito pelo JavaScript em silencio, e cada um produz um
+// defeito diferente:
+//
+//   1. centavos como string  -> a soma concatena em vez de somar, e o total
+//                               sai "250000879012990..." em vez de 7072.30
+//   2. propriedade errada    -> `undefined` na classe CSS, e a linha perde o
+//                               estilo sem erro nenhum
+//   3. argumentos trocados   -> o escape roda sobre o numero e a moeda sobre
+//                               o texto, e a saida fica absurda
+//   4. campo opcional        -> `undefined` virando "undefined" no HTML
+
+type Centavos = number;
+type Categoria = 'fixo' | 'variavel';
+
+interface Linha {
+  readonly item: string;
+  readonly categoria: Categoria;
+  readonly centavos: Centavos;
+}
+
+interface Parcial {
+  readonly item?: string;
+}
+
+declare function escapa(s: string): string;
+declare function moeda(c: Centavos): string;
+
+// --- 1. TS2322: string onde o tipo e number -------------------------------
+const bug1: Linha = {
+  item: 'Aluguel',
+  categoria: 'fixo',
+  centavos: '250000',
+};
+
+// --- 2. TS2561: propriedade escrita errado, com sugestao do nome ----------
+const bug2: Linha = {
+  item: 'Cafe',
+  categoira: 'variavel',
+  centavos: 8790,
+};
+
+// --- 3. TS2345: argumentos na ordem trocada -------------------------------
+const bug3: string = escapa(123) + moeda('texto');
+
+// --- 4. TS18048: campo possivelmente undefined usado sem checar -----------
+function bug4(p: Parcial): string {
+  return p.item.toUpperCase();
+}
+
+export { bug1, bug2, bug3, bug4 };

@@ -1,0 +1,9 @@
+{
+  "name": "p04-webstack-ts",
+  "private": true,
+  "description": "O front-end em TypeScript. As versoes sao FIXAS pelo mesmo argumento do nixpkgs travado no p12: 'latest' nao responde 'com o que isso foi verificado'.",
+  "devDependencies": {
+    "@types/node": "22.18.1",
+    "typescript": "5.9.2"
+  }
+}
