@@ -168,11 +168,41 @@ if ! tem tsc; then
     pula 'tsc ausente: npm install -g typescript'
 else
     # Os tipos do node vêm do cache, fora de /mnt/c. Instalado sob demanda.
-    if [ ! -d "$CACHE/node_modules/@types/node" ]; then
+    #
+    # ## Duas correções que o CI ensinou, e a segunda é a que importa
+    #
+    # **1. `/usr/bin/npm` não existe em todo lugar.** A primeira versão o
+    # chamava por caminho absoluto, porque nesta máquina `command -v npm`
+    # resolve para o npm do WINDOWS vazando no PATH do WSL. No runner do
+    # GitHub o `setup-node` instala em outro diretório, e o caminho absoluto
+    # não existe.
+    #
+    # A escolha agora é explícita: usa `/usr/bin/npm` **se existir**, e cai
+    # para o do PATH. Local pega o do Linux; no CI pega o do setup-node.
+    #
+    # **2. A falha da instalação estava ESCONDIDA.** A primeira versão
+    # redirecionava tudo para `/dev/null`, e quando o `npm install` falhou no
+    # CI o sintoma que apareceu foi
+    #
+    #     FALHA o TypeScript não compila
+    #     error TS2688: Cannot find type definition file for 'node'
+    #
+    # que manda procurar no TypeScript um defeito que estava na instalação.
+    # É o modo de falha mais recorrente deste portfólio -- o instrumento
+    # dizendo "ok" sem ter verificado, ou acusando a peça errada.
+    NPM=/usr/bin/npm
+    [ -x "$NPM" ] || NPM="$(command -v npm || true)"
+
+    if [ -z "$NPM" ]; then
+        falha 'npm ausente: não consigo instalar @types/node'
+    elif [ ! -d "$CACHE/node_modules/@types/node" ]; then
         mkdir -p "$CACHE"
-        cp ts/package.json "$CACHE/" 2>/dev/null
-        (cd "$CACHE" && /usr/bin/npm install --silent --no-audit --no-fund \
-            >/dev/null 2>&1)
+        cp ts/package.json "$CACHE/"
+        saida_npm=$(cd "$CACHE" && "$NPM" install --no-audit --no-fund 2>&1)
+        if [ ! -d "$CACHE/node_modules/@types/node" ]; then
+            falha 'o npm install não trouxe @types/node'
+            printf '%s\n' "$saida_npm" | tail -4 | sed 's/^/        /'
+        fi
     fi
 
     if tsc -p ts --typeRoots "$CACHE/node_modules/@types" >/dev/null 2>&1 \

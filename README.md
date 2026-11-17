@@ -219,6 +219,26 @@ para instalar global. E o cache de `node_modules` fica fora de `/mnt/c` pela
 razão medida no `p14-first-code`: lá, os arquivos na DrvFs custaram **1m38s
 contra 1,7s** no ext4.
 
+### E o caminho absoluto quebrou no CI, escondido
+
+A suíte chamava `/usr/bin/npm` por caminho absoluto — correto nesta máquina,
+e **inexistente no runner do GitHub**, onde o `setup-node` instala em outro
+diretório.
+
+Pior: a saída do `npm install` ia para `/dev/null`. Quando ele falhou, o
+sintoma que apareceu foi
+
+```
+FALHA o TypeScript não compila
+error TS2688: Cannot find type definition file for 'node'
+```
+
+que manda procurar no TypeScript um defeito que estava na instalação. É o modo
+de falha mais recorrente deste portfólio — **o instrumento acusando a peça
+errada** — e foi corrigido das duas pontas: o `npm` é escolhido por existência
+(`/usr/bin/npm` se houver, senão o do `PATH`), e a falha da instalação agora
+aparece com a saída do comando.
+
 ## Roadmap
 
 | linguagem | papel | situação |
