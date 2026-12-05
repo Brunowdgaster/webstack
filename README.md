@@ -1,5 +1,81 @@
 # webstack — a mesma view, byte a byte, em N linguagens
 
+<!-- APRESENTACAO: gerado por p12-toolbelt/lua/apresenta.lua -->
+
+## Sobre este repositório
+
+Este é **um de catorze repositórios** de um portfólio cuja finalidade é demonstrar
+domínio do **maior número possível de linguagens de programação** — hoje
+**102 linguagens distintas**, e cada uma **verificada por execução**, não
+por aparecer numa lista.
+
+O que isso quer dizer, concretamente: nenhuma linguagem entra na contagem
+por ter um arquivo no repositório. Ela entra quando existe uma suíte que a
+**roda** e compara o resultado com uma referência independente — e quando
+essa suíte passa na integração contínua, numa máquina limpa. São
+**121 de 132** itens feitos no conjunto.
+
+O índice — o plano dos catorze projetos, o ambiente completo e a contagem
+auditável — está em
+**[poliglota](https://github.com/Brunowdgaster/poliglota)**.
+
+### As catorze linguagens deste projeto
+
+- **CSS**
+- **CoffeeScript**
+- **Crystal**
+- **Dart**
+- **Elm**
+- **GraphQL**
+- **HTML**
+- **Haxe**
+- **JavaScript**
+- **PHP**
+- **PureScript**
+- **Ruby**
+- **Sass**
+- **TypeScript**
+
+### As ferramentas usadas, e por quê
+
+A mesma *view* HTML gerada em catorze linguagens, e comparada com `cmp`.
+As ferramentas foram escolhidas para cobrir **modelos de execução
+diferentes** sobre a mesma tarefa: `php-cli` e `ruby` (interpretados),
+`crystal` (compilado com a sintaxe de Ruby), `python3-venv`, Node pela ação
+oficial, Dart pela `dart-lang/setup-dart`, e o **Haxe**, que compila *uma*
+fonte para **dois alvos** (JavaScript e PHP). O `php-mbstring` existe porque
+o alvo PHP do Haxe o exige — e o compilador sai com código 0 sem avisar que
+falta.
+
+O Haxe é a ferramenta que mais rendeu: ele devia provar "escreva uma vez,
+rode em qualquer lugar", e **provou o contrário**, com número.
+
+Toda ferramenta instalada para este portfólio está registrada no
+**[AMBIENTE.md](https://github.com/Brunowdgaster/poliglota/blob/main/AMBIENTE.md)**
+do índice — com versão, tamanho em disco, **o comando que a desinstala**
+e o motivo de ela existir. **Nada foi pago**: a regra declarada do
+portfólio é usar apenas o que é gratuito e sem cadastro.
+
+### Como foi desenvolvido
+
+Catorze implementações, uma referência, e igualdade **byte a byte** — sem
+tolerância, porque HTML ou bate ou não bate.
+
+E o achado foi onde elas **deixam** de bater: o alvo JavaScript do Haxe
+compila `Std.int` para `x | 0`, que é uma operação de **32 bits**, e a partir
+de **214.748.364.800 centavos** ele inverte o sinal — uma entrada positiva
+produz um total **negativo**, em silêncio, enquanto o alvo PHP acerta. Um
+centavo abaixo, os dois concordam. O limiar está medido num script que falha
+nas duas direções.
+
+O método é o mesmo nos catorze repositórios: **a afirmação
+vem sempre com o comando que a verifica**. Quando uma ferramenta falta, a
+suíte diz `pulado` em vez de passar em silêncio — e a variável de
+ambiente **`P04_EXIGE=1`** transforma pulo em falha, que é o modo que a
+integração contínua usa. *Verde porque a ferramenta faltou* não é verde.
+
+<!-- FIM APRESENTACAO -->
+
 Uma tabela de orçamento renderizada por **JavaScript, TypeScript,
 CoffeeScript, PHP, Ruby, Crystal e Haxe** — com o HTML comparado por `cmp` — mais a folha de
 estilo em **Sass/CSS** e o contrato de dados em **GraphQL**.
