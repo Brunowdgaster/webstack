@@ -17,7 +17,7 @@ jobs:
       - name: interpretadores
         run: |
           sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y -qq php-cli ruby python3-venv < /dev/null
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y -qq php-cli ruby python3-venv crystal < /dev/null
           # Falha ALTO se algum nao instalou: a suite em modo exigente trata
           # ausencia como defeito do ambiente, e e melhor falhar aqui com o
           # nome do pacote.

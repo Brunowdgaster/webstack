@@ -9,3 +9,14 @@ elm/build/
 purescript/output/
 purescript/.spago/
 dart/.dart_tool/
+
+# O binario do Crystal. 1,6 MB de codigo de maquina, reconstruido pelo
+# verifica.sh em segundos -- e o argumento contra commitar bytecode esta
+# escrito em dois roda.sh deste portfolio.
+crystal/bin_view
+
+# O cache de build do Elm, que ESTAVA versionado: seis arquivos .elmi,
+# .elmo, d.dat, i.dat e lock -- binarios do compilador. O d.dat muda a cada
+# build, entao o repositorio vivia com uma modificacao pendente que nao era
+# trabalho de ninguem. Mesma classe do cache Scala achado no p05-datalab.
+elm/elm-stuff/

@@ -1,11 +1,12 @@
 # webstack — a mesma view, byte a byte, em N linguagens
 
 Uma tabela de orçamento renderizada por **JavaScript, TypeScript,
-CoffeeScript, PHP e Ruby** — com o HTML comparado por `cmp` — mais a folha de
+CoffeeScript, PHP, Ruby e Crystal** — com o HTML comparado por `cmp` — mais a folha de
 estilo em **Sass/CSS** e o contrato de dados em **GraphQL**.
 
-> **Status: as 12 linguagens previstas, com 29 verificações.** Oito
-> implementações da mesma view produzem HTML **byte a byte idêntico**.
+> **Status: 13 linguagens (as 12 previstas mais Crystal), com 34
+> verificações.** Nove implementações da mesma view produzem HTML **byte a
+> byte idêntico**.
 
 ## A tese
 
@@ -286,6 +287,94 @@ Café <orgânico> & "especial" 'barato'
 
 Ela exercita os cinco caracteres de uma vez, mais acento UTF-8. Uma suíte que
 só usasse nomes simples passaria sem testar escape nenhum.
+
+## `crystal/` — o experimento **controlado** do projeto
+
+As outras comparações deste diretório trocam **sintaxe, biblioteca, runtime e
+tipos de uma vez**. Se o PHP divergir do JavaScript, a causa pode ser qualquer
+uma das quatro.
+
+Crystal tem a sintaxe do Ruby **quase caractere por caractere**, com um sistema
+de tipos estático e compilação para binário nativo. Então `crystal/view.cr` ao
+lado de `ruby/view.rb` **isola o sistema de tipos como única variável** — é a
+comparação que o resto do projeto não consegue fazer.
+
+O HTML saiu idêntico à referência na primeira execução.
+
+### O achado: o `Integer` do Ruby é ilimitado, o `Int32` do Crystal não
+
+```console
+$ ruby    -e 'a = 2_000_000_000; puts a + a'
+4000000000
+$ crystal -e 'a = 2_000_000_000; puts a + a'
+OverflowError
+```
+
+`Int32::MAX` = 2 147 483 647. **Em centavos, R$ 21.474.836,47.** Um orçamento
+acima disso funciona em Ruby e estoura em Crystal.
+
+E o mesmo vale na leitura do JSON — o que torna a escolha do método uma
+decisão, e não um detalhe:
+
+```console
+JSON.parse(%({"n": 9000000000}))["n"].as_i      ->  OverflowError
+JSON.parse(%({"n": 9000000000}))["n"].as_i64    ->  9000000000
+```
+
+O `as_i` **não** é "pegar o inteiro": é "pegar como `Int32`", e falha num valor
+que o JSON representa sem problema nenhum.
+
+### A escolha de `Int64` é provada por um mutante
+
+Sem prova, "usei `Int64` porque `Int32` não bastaria" seria uma afirmação num
+comentário. [`crystal/limite_inteiro.sh`](crystal/limite_inteiro.sh) gera um
+mutante que troca `Int64`→`Int32` e `as_i64`→`as_i` **só nas linhas de
+código** — nunca nos comentários, que é onde uma mutação mediria a prosa:
+
+```
+a mesma entrada, nas duas linguagens de sintaxe igual
+  ok      Ruby renderiza: 45.000.000,00
+  ok      Crystal com Int64 renderiza: 45.000.000,00
+  ok      e os dois HTML sao IDENTICOS byte a byte
+
+o mutante: Int64 trocado por Int32, que TEM de falhar
+  (trocas no codigo: 6)
+  ok      o mutante com Int32 falha em execucao: Arithmetic overflow
+```
+
+**O Crystal levanta em vez de dar a volta.** Entre as três respostas possíveis
+ao estouro — **promover** (Ruby), **levantar** (Crystal) e **dar a volta** (C) —
+a única indefensável é a terceira, e nenhuma das duas linguagens deste par a
+escolhe.
+
+### O que o compilador recusa do código Ruby
+
+O `ruby/view.rb` escreve, e funciona:
+
+```ruby
+por_categoria[l['categoria']] = (por_categoria[l['categoria']] || 0) + l['centavos']
+```
+
+O idioma `|| 0` existe porque no Ruby uma chave ausente devolve `nil`. No
+Crystal, `h["ausente"]` **levanta `KeyError`** — medido —, e o `|| 0` nunca
+seria alcançado. A tradução correta é `fetch(k, 0_i64)`, que diz o que o código
+Ruby **queria** dizer.
+
+É o padrão do porte inteiro: o Crystal não recusa o Ruby por ser diferente, ele
+recusa **os lugares onde o Ruby dependia de `nil` como valor de dado**.
+
+### A terceira biblioteca de escape
+
+| via | o apóstrofo |
+|---|---|
+| `htmlspecialchars` (PHP) | `&#039;` |
+| `CGI.escapeHTML` (Ruby) | `&#39;` |
+| `HTML.escape` (Crystal) | `&#39;` |
+
+Duas das três concordam com o contrato — **por acidente**. O contrato escolheu
+`&#39;` **antes** de medir qualquer biblioteca, e por isso as três
+implementações escrevem a função à mão. Os três arquivos têm um modo
+`--mostra-divergencia` para a afirmação não envelhecer em silêncio.
 
 ## Rodando
 

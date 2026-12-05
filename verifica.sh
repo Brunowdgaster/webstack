@@ -371,6 +371,75 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+secao 'crystal/ — o experimento CONTROLADO: a sintaxe do Ruby, com tipos'
+
+# As outras comparacoes deste projeto trocam sintaxe, biblioteca, runtime e
+# tipos de uma vez -- se o PHP divergir do JavaScript, a causa pode ser
+# qualquer uma das quatro.
+#
+# Crystal tem a sintaxe do Ruby quase caractere por caractere, e um sistema de
+# tipos estatico compilado. Entao `crystal/view.cr` ao lado de `ruby/view.rb`
+# ISOLA o sistema de tipos como unica variavel.
+if ! tem crystal; then
+    pula 'crystal ausente: sudo apt-get install --no-install-recommends crystal'
+else
+    if crystal build --release -o crystal/bin_view crystal/view.cr            > saida/crystal_build.err 2>&1 && [ -x crystal/bin_view ]; then
+        passa 'o Crystal compila'
+    else
+        falha 'o Crystal não compila'
+        grep -oE 'Error:.*' saida/crystal_build.err | head -3 | sed 's/^/        /'
+    fi
+
+    if [ -x crystal/bin_view ]; then
+        compara 'Crystal' saida/crystal.html ./crystal/bin_view dados/orcamento.json
+
+        # Os mesmos codigos de saida do ruby/view.rb: 66 para arquivo ausente,
+        # 65 para orcamento sem linhas. Nao e cosmetico -- um renderizador que
+        # devolve zero com entrada ruim mente para quem o chama.
+        ./crystal/bin_view /nao/existe.json > /dev/null 2>&1
+        r1=$?
+        echo '{"titulo":"vazio","linhas":[]}' > saida/vazio_cr.json
+        ./crystal/bin_view saida/vazio_cr.json > /dev/null 2>&1
+        r2=$?
+        rm -f saida/vazio_cr.json
+        if [ $r1 -eq 66 ] && [ $r2 -eq 65 ]; then
+            passa 'os códigos de saída batem com o Ruby: 66 e 65'
+        else
+            falha "os códigos de saída divergem do Ruby: $r1 e $r2, esperava 66 e 65"
+        fi
+
+        # O EXPERIMENTO: o Integer do Ruby e ilimitado, o Int32 do Crystal nao.
+        #
+        #     ruby    -e 'a = 2_000_000_000; puts a + a'  ->  4000000000
+        #     crystal -e 'a = 2_000_000_000; puts a + a'  ->  OverflowError
+        #
+        # Em centavos, Int32::MAX e R$ 21.474.836,47. O view.cr escolheu Int64
+        # e as_i64 -- e o script abaixo gera um MUTANTE que desfaz a escolha,
+        # para que ela nao seja apenas uma afirmacao no comentario.
+        saida_lim=$(timeout 1800 bash crystal/limite_inteiro.sh 2>&1); ret_lim=$?
+        if [ $ret_lim -eq 0 ]; then
+            printf '%s
+' "$saida_lim"                 | grep -E 'Int32::MAX|renderiza|IDENTICOS|mutante com Int32'                 | sed 's/^  */        /'
+            passa 'acima de R$ 21.474.836,47 Ruby e Crystal concordam, e o mutante Int32 falha'
+        else
+            falha 'o experimento controlado do limite de inteiro falhou'
+            printf '%s
+' "$saida_lim" | grep FALHA | head -3 | sed 's/^/        /'
+        fi
+
+        # O escape, pela terceira biblioteca. O php/view.php escreve `&#039;`,
+        # o CGI.escapeHTML do Ruby escreve `&#39;`, e o HTML.escape do Crystal
+        # tambem -- mas as tres implementacoes escrevem a funcao A MAO, porque
+        # o contrato escolheu antes de medir qualquer biblioteca.
+        if ./crystal/bin_view --mostra-divergencia > /dev/null 2>&1; then
+            passa 'o modo que compara com HTML.escape roda e não contradiz o contrato'
+        else
+            falha 'o modo de divergência do Crystal falhou'
+        fi
+    fi
+fi
+
+# ---------------------------------------------------------------------------
 secao 'a divergência das bibliotecas de escape, medida'
 
 # Estas duas verificacoes executam a comparacao em vez de confiar no
