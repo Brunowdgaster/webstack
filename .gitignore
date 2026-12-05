@@ -20,3 +20,8 @@ crystal/bin_view
 # build, entao o repositorio vivia com uma modificacao pendente que nao era
 # trabalho de ninguem. Mesma classe do cache Scala achado no p05-datalab.
 elm/elm-stuff/
+
+# O PHP gerado pelo Haxe: ~40 arquivos de codigo de maquina do alvo,
+# reconstruidos pela suite. O que se versiona e a FONTE (haxe/View.hx), que
+# e o ponto do item -- uma fonte, dois alvos.
+haxe/php_out/

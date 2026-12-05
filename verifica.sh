@@ -440,6 +440,75 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+secao 'haxe/ — UMA fonte, DOIS alvos que este projeto já tem à mão'
+
+# O p04 tem js/view.js e php/view.php como implementacoes INDEPENDENTES,
+# escritas uma de cada vez. O Haxe compila para os dois -- e tambem para
+# Python, C++, Java, C# e Lua, que este portfolio tem em outros projetos.
+#
+# Entao a pergunta nao e "o Haxe funciona?", e sim: "escreva uma vez, rode em
+# qualquer lugar" SOBREVIVE A UM `cmp`?
+if ! tem haxe; then
+    pula 'haxe ausente: sudo apt-get install --no-install-recommends haxe php-mbstring'
+elif ! php -m 2>/dev/null | grep -qx mbstring; then
+    # ACHADO: o alvo PHP do Haxe usa mb_internal_encoding no codigo de
+    # inicializacao, e o compilador NAO diz isso -- sai com codigo 0 e o
+    # programa morre ao rodar. Pulado com a causa nomeada em vez de falhar
+    # com "Call to undefined function".
+    pula 'php-mbstring ausente: o alvo PHP do Haxe morre sem ele'
+else
+    # Compilar os dois alvos, e conferir o CODIGO dos dois.
+    #
+    # Uma compilacao que falha deixa a saida ANTERIOR no lugar, e os testes
+    # seguintes mediriam o arquivo velho. Quase aconteceu aqui: um
+    # `Float should be Int` passou despercebido porque o `node saida/haxe.js`
+    # continuou respondendo certo, com o JavaScript gerado antes do erro.
+    rm -f saida/haxe.js; rm -rf haxe/php_out
+    ok_js=0; ok_php=0
+    haxe -cp haxe -main View -js saida/haxe.js > saida/haxe_js.err 2>&1         && [ -f saida/haxe.js ] && ok_js=1
+    haxe -cp haxe -main View -php haxe/php_out > saida/haxe_php.err 2>&1         && [ -f haxe/php_out/index.php ] && ok_php=1
+
+    if [ $ok_js -eq 1 ] && [ $ok_php -eq 1 ]; then
+        passa 'a mesma fonte compila para JavaScript E para PHP'
+    else
+        falha "o Haxe não compilou os dois alvos (js=$ok_js php=$ok_php)"
+        head -4 saida/haxe_js.err saida/haxe_php.err | sed 's/^/        /'
+    fi
+
+    if [ $ok_js -eq 1 ]; then
+        compara 'Haxe → JavaScript' saida/haxe_js.html             node saida/haxe.js dados/orcamento.json
+    fi
+    if [ $ok_php -eq 1 ]; then
+        compara 'Haxe → PHP' saida/haxe_php.html             php haxe/php_out/index.php dados/orcamento.json
+    fi
+
+    # O QUE NENHUM OUTRO ARQUIVO DESTE DIRETORIO PODE TESTAR: dois alvos da
+    # MESMA fonte, contra a mesma referencia, e entre si.
+    if [ $ok_js -eq 1 ] && [ $ok_php -eq 1 ]; then
+        if cmp -s saida/haxe_js.html saida/haxe_php.html; then
+            passa 'e os dois alvos concordam entre si, byte a byte'
+        else
+            falha 'os dois alvos da mesma fonte divergem'
+            diff saida/haxe_js.html saida/haxe_php.html | head -4 | sed 's/^/        /'
+        fi
+
+        # E ONDE ELES DEIXAM DE CONCORDAR. O Int do Haxe e o inteiro do ALVO:
+        # no JS o Std.int compila para `x | 0`, 32 bits, COM VOLTA. Um centavo
+        # acima de R$ 2.147.483.647,99 o alvo JS INVERTE O SINAL do total.
+        saida_div=$(timeout 1800 bash haxe/divergencia.sh 2>&1); ret_div=$?
+        if [ $ret_div -eq 0 ]; then
+            printf '%s
+' "$saida_div" | grep -E '^  2147483|limiar e exatamente|inverte o SINAL'                 | sed 's/^  */        /'
+            passa 'o limiar entre os alvos é R$ 2.147.483.648,00, e o JS inverte o sinal'
+        else
+            falha 'a medição entre os dois alvos falhou'
+            printf '%s
+' "$saida_div" | grep FALHA | head -3 | sed 's/^/        /'
+        fi
+    fi
+fi
+
+# ---------------------------------------------------------------------------
 secao 'a divergência das bibliotecas de escape, medida'
 
 # Estas duas verificacoes executam a comparacao em vez de confiar no

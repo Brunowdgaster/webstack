@@ -1,11 +1,11 @@
 # webstack — a mesma view, byte a byte, em N linguagens
 
 Uma tabela de orçamento renderizada por **JavaScript, TypeScript,
-CoffeeScript, PHP, Ruby e Crystal** — com o HTML comparado por `cmp` — mais a folha de
+CoffeeScript, PHP, Ruby, Crystal e Haxe** — com o HTML comparado por `cmp` — mais a folha de
 estilo em **Sass/CSS** e o contrato de dados em **GraphQL**.
 
-> **Status: 13 linguagens (as 12 previstas mais Crystal), com 34
-> verificações.** Nove implementações da mesma view produzem HTML **byte a
+> **Status: 14 linguagens (as 12 previstas mais Crystal e Haxe), com 39
+> verificações.** Onze implementações da mesma view produzem HTML **byte a
 > byte idêntico**.
 
 ## A tese
@@ -375,6 +375,110 @@ Duas das três concordam com o contrato — **por acidente**. O contrato escolhe
 `&#39;` **antes** de medir qualquer biblioteca, e por isso as três
 implementações escrevem a função à mão. Os três arquivos têm um modo
 `--mostra-divergencia` para a afirmação não envelhecer em silêncio.
+
+## `haxe/` — **uma** fonte, **dois** alvos que este projeto já tem à mão
+
+Este diretório tem `js/view.js` e `php/view.php` como implementações
+**independentes**, escritas uma de cada vez, comparadas contra a mesma
+referência. O Haxe compila para os dois — e também para Python, C++, Java, C# e
+Lua, que este portfólio tem em outros projetos.
+
+Então a pergunta que este arquivo responde não é "o Haxe funciona?". É:
+
+> **"escreva uma vez, rode em qualquer lugar" sobrevive a um `cmp`?**
+
+Para a referência do projeto: **sim**. Os dois alvos dão HTML idêntico a ela e
+entre si, na primeira execução.
+
+Fora da referência: **não**, e o ponto exato está medido.
+
+### O achado: o `Int` do Haxe é o inteiro do **alvo**
+
+Eu supus que o limite do alvo JavaScript fosse **2⁵³**, por o `Number` do JS
+ser `Float64`. **Errado.** O `Std.int()` do alvo JS compila para `x | 0`, que é
+uma operação de **32 bits** — trinta e duas potências antes.
+
+Medido, com um item só no orçamento e **um centavo** de diferença:
+
+| centavos | alvo JS | alvo PHP | |
+|---|---|---|---|
+| `214748364799` | `2.147.483.647,99` | `2.147.483.647,99` | iguais |
+| `214748364800` | **`-2.147.483.648,00`** | `2.147.483.648,00` | **divergem** |
+
+**O alvo JS inverte o sinal do total a partir de uma entrada positiva.** Não é
+perda de precisão: é wraparound. Compilação com código 0, execução com código
+0, e um orçamento de dois bilhões vira menos dois bilhões.
+
+O limiar exato é **R$ 2.147.483.648,00** — `Int32::MAX × 100` centavos, o ponto
+em que `valor / 100` passa do `Int32`.
+
+E isso é precisamente o que o [`crystal/view.cr`](crystal/view.cr) deste mesmo
+diretório chama de indefensável. Entre as três respostas ao estouro —
+**promover** (Ruby), **levantar** (Crystal), **dar a volta** (C) — o alvo
+JavaScript do Haxe faz a terceira, **calado**.
+
+### O compilador pega o **literal** e não pega o **dado**
+
+Ao escrever a medição acima:
+
+```
+erro(moeda(214748364800));
+View.hx:299: Float should be Int
+       ... For function argument 'centavos'
+```
+
+**Ele sabe que o número não cabe em `Int`, e diz.** O mesmo valor chegando por
+`haxe.Json.parse` como `Dynamic` e atribuído a `Int` passa **sem nenhuma
+conferência** — e é esse o caminho que o `main()` usa, porque o dado vem de
+fora.
+
+Por isso [`haxe/divergencia.sh`](haxe/divergencia.sh) mede **pelo JSON**: para
+exercitar o caminho real, e não o que o compilador consegue ver.
+
+### E o remendo por alvo, para imprimir uma linha
+
+O alvo JavaScript do Haxe **não tem `Sys`**:
+
+```
+Accessing this field requires a system platform (php,neko,cpp,etc.)
+```
+
+E `-D nodejs` não muda nada: o alvo JS presume **navegador**, onde não existe
+saída padrão, argumento de linha de comando nem sistema de arquivos. Então
+`Sys.print`, `Sys.args` e `sys.io.File` simplesmente não estão lá.
+
+A consequência são **seis funções com `#if js`** no topo do arquivo, uma para
+cada operação de E/S. **Para imprimir uma linha.**
+
+A alternativa idiomática seria a biblioteca `hxnodejs` do `haxelib` — que
+exigiria rede e um gerenciador de pacotes a mais no portfólio. O remendo à mão
+é mais honesto aqui: deixa a **costura visível** no código, que é o assunto.
+
+### E o alvo PHP exige uma extensão, e não avisa
+
+```
+Call to undefined function mb_internal_encoding()
+```
+
+O código de inicialização do alvo PHP usa `mbstring`, e o compilador **não diz
+isso em lugar nenhum**: a compilação sai com código 0 e o programa morre ao
+rodar. Resolvido com `php-mbstring`.
+
+Um compilador que gera código para uma plataforma sabe de quais extensões ele
+depende. Não avisar é escolha, não limitação — e a suíte **pula com a causa
+nomeada** em vez de falhar com `undefined function`.
+
+### Uma nota sobre compilação que falha e deixa a saída velha
+
+A primeira versão de `View.hx` tinha um `Float should be Int` que **passou
+despercebido**, porque o `node saida/haxe.js` continuou respondendo certo —
+com o JavaScript gerado **antes** do erro. Uma compilação que falha não apaga
+o artefato anterior.
+
+Tanto o `divergencia.sh` quanto a seção da suíte apagam a saída **antes** de
+compilar e conferem o código de saída dos **dois** alvos. É a mesma classe de
+defeito que um alvo de `make` que o recipe nunca cria, encontrada no
+`p09-silicon`.
 
 ## Rodando
 
