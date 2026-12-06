@@ -4,10 +4,31 @@
 
 ## Sobre este repositório — **P04 de 14**
 
-Este é o **projeto P04 — `webstack`**, o quarto de **catorze** repositórios de um
-portfólio cuja finalidade é demonstrar domínio do **maior número possível
-de linguagens de programação** — hoje **102 linguagens distintas**, e cada
+### O que este projeto faz
+
+**A mesma página da web, gerada por catorze linguagens diferentes.**
+
+A página é simples de propósito: uma **tabela de orçamento**, com itens,
+valores e um total. O que não é simples é a exigência — as catorze versões têm
+de produzir um resultado **idêntico caractere por caractere**.
+
+Isso parece burocracia, e é justamente o contrário: é onde as diferenças
+aparecem. Cada linguagem arredonda, formata número e trata texto do seu jeito,
+e essas escolhas ficam invisíveis até duas delas discordarem.
+
+Uma delas discordou. O achado está documentado: a mesma fonte, compilada para
+dois destinos, passa a devolver um total **negativo** a partir de um valor
+exato — de uma entrada positiva.
+
+### Por que ele existe
+
+Este é o **projeto P04 — `webstack`**, o quarto de **catorze projetos** de um portfólio
+cuja finalidade é demonstrar domínio do **maior número possível de
+linguagens de programação** — hoje **102 linguagens distintas**, e cada
 uma **verificada por execução**, não por aparecer numa lista.
+
+São catorze projetos em **quinze repositórios**: o décimo quinto é o **índice**, que guarda o
+plano, o ambiente e a contagem do conjunto — e não é um projeto.
 
 O que isso quer dizer, concretamente: nenhuma linguagem entra na contagem
 por ter um arquivo no repositório. Ela entra quando existe uma suíte que a
